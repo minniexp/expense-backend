@@ -40,7 +40,8 @@ exports.getTransactions = async (req, res) => {
 
     // Enhance transactions with return descriptions
     const enhancedTransactions = transactions.map((t) => {
-      const transaction = t.toObject();
+      // findAcross returns lean plain objects from both Mongo connections.
+      const transaction = typeof t.toObject === "function" ? t.toObject() : { ...t };
       if (transaction.returnId && returnMap[transaction.returnId]) {
         transaction.returnDescription = returnMap[transaction.returnId];
       }
