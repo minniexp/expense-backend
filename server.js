@@ -65,9 +65,19 @@ app.use(cors(corsOptions));
 // large payload and have it buffered before any auth middleware runs.
 app.use(express.json({ limit: '1mb' }));
 
-// Start listening only after both MongoDB clusters and transaction models are ready. Otherwise
-// an early request can reach a transaction controller before the second model is registered.
+// Begin connecting both clusters before routes handle requests. Vercel's Node function adapter
+// needs the Express listener to be registered synchronously during module initialization, so the
+// request gate below waits for readiness instead of delaying app.listen().
 const databaseReady = connectDB();
+app.use(async (req, res, next) => {
+  try {
+    await databaseReady;
+    next();
+  } catch (err) {
+    console.error('[mongodb] Request rejected because database startup failed:', err.message);
+    res.status(503).json({ error: 'Database service is unavailable' });
+  }
+});
 
 // Root route
 app.get('/', (req, res) => {
@@ -179,9 +189,4 @@ app.use(
 app.use('/api/pending-transactions', requireInternalSecret, validateToken, requireAdvancedAccess, require('./routes/pendingTransactions'));
 
 const PORT = process.env.PORT || 5000;
-databaseReady
-  .then(() => app.listen(PORT, () => console.log(`Server running on port ${PORT}`)))
-  .catch((err) => {
-    console.error('[mongodb] Startup aborted because database connections failed:', err.message);
-    process.exit(1);
-  });
+app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
