@@ -5,17 +5,18 @@ const transactionModels = new Set();
 
 const connectDB = async () => {
   try {
+    console.info('[mongodb] Connecting primary cluster (MONGODB_URI)...');
     await mongoose.connect(process.env.MONGODB_URI);
-    console.log('MongoDB Connected...');
+    console.info(`[mongodb] Primary cluster connected (readyState=${mongoose.connection.readyState}).`);
     if (!process.env.MONGODB2_URI) {
       throw new Error('MONGODB2_URI is required; refusing to start without the transaction cluster');
     }
     transactionsConnection = mongoose.createConnection(process.env.MONGODB2_URI);
     await transactionsConnection.asPromise();
     for (const register of transactionModels) register(transactionsConnection);
-    console.log('MongoDB transaction cluster connected...');
+    console.info(`[mongodb] Transaction cluster connected (MONGODB2_URI, readyState=${transactionsConnection.readyState}).`);
   } catch (err) {
-    console.error('MongoDB connection error:', err.message);
+    console.error('[mongodb] Cluster connection failed:', err.message);
     process.exit(1);
   }
 };
