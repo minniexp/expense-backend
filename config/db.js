@@ -9,12 +9,18 @@ const connectDB = async () => {
     await mongoose.connect(process.env.MONGODB_URI);
     console.info(`[mongodb] Primary cluster connected (readyState=${mongoose.connection.readyState}).`);
     if (!process.env.MONGODB2_URI) {
-      throw new Error('MONGODB2_URI is required; refusing to start without the transaction cluster');
+      console.error('[mongodb] Transaction cluster unavailable: MONGODB2_URI is not configured. User sign-in and primary-cluster routes remain available; transaction reads/writes requiring cluster two will return an error.');
+      return;
     }
-    transactionsConnection = mongoose.createConnection(process.env.MONGODB2_URI);
-    await transactionsConnection.asPromise();
-    for (const register of transactionModels) register(transactionsConnection);
-    console.info(`[mongodb] Transaction cluster connected (MONGODB2_URI, readyState=${transactionsConnection.readyState}).`);
+    try {
+      transactionsConnection = mongoose.createConnection(process.env.MONGODB2_URI);
+      await transactionsConnection.asPromise();
+      for (const register of transactionModels) register(transactionsConnection);
+      console.info(`[mongodb] Transaction cluster connected (MONGODB2_URI, readyState=${transactionsConnection.readyState}).`);
+    } catch (err) {
+      transactionsConnection = null;
+      console.error('[mongodb] Transaction cluster connection failed. User sign-in and primary-cluster routes remain available; transaction operations requiring cluster two will return an error:', err.message);
+    }
   } catch (err) {
     console.error('[mongodb] Cluster connection failed:', err.message);
     process.exit(1);
