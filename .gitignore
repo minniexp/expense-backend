@@ -11,3 +11,5 @@ teller-key.pem
 # macOS Finder metadata
 .DS_Store
 **/.DS_Store
+
+atlas-credentials.env
