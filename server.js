@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 const { validateToken, requireAdvancedAccess, requireInternalSecret, requireIngestToken } = require('./middleware/authMiddleware');
 const { tellerRateLimit, createRateLimit } = require('./middleware/rateLimit');
@@ -81,6 +82,18 @@ app.use(async (req, res, next) => {
 
 // Root route
 app.get('/', (req, res) => {
+  const primaryConnected = mongoose.connection.readyState === 1;
+  let secondaryConnected = false;
+  try {
+    secondaryConnected = connectDB.getTransactionsConnection().readyState === 1;
+  } catch {
+    secondaryConnected = false;
+  }
+  const statusMarkup = (label, connected) => `
+    <section class="status ${connected ? 'connected' : 'disconnected'}">
+      <h2>${connected ? '✅' : '❌'} ${label}</h2>
+      <p>${connected ? 'Connected' : 'Not connected'}</p>
+    </section>`;
   res.send(`
     <!DOCTYPE html>
     <html>
@@ -103,6 +116,10 @@ app.get('/', (req, res) => {
             background-color: #d4edda;
             color: #155724;
           }
+          .disconnected {
+            background-color: #f8d7da;
+            color: #721c24;
+          }
           .endpoints {
             text-align: left;
             background-color: #f8f9fa;
@@ -113,10 +130,8 @@ app.get('/', (req, res) => {
       </head>
       <body>
         <h1>Expense Tracker API</h1>
-        <div class="status connected">
-          <h2>✅ MongoDB Connected</h2>
-          <p>Server is running successfully</p>
-        </div>
+        ${statusMarkup('MONGODB_URI', primaryConnected)}
+        ${statusMarkup('MONGODB2_URI', secondaryConnected)}
         <div class="endpoints">
           <h3>Available Endpoints:</h3>
           <ul>
