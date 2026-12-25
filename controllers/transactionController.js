@@ -41,7 +41,8 @@ exports.getTransactions = async (req, res) => {
     // Enhance transactions with return descriptions
     const enhancedTransactions = transactions.map((t) => {
       // findAcross returns lean plain objects from both Mongo connections.
-      const transaction = typeof t.toObject === "function" ? t.toObject() : { ...t };
+      const transaction =
+        typeof t.toObject === "function" ? t.toObject() : { ...t };
       if (transaction.returnId && returnMap[transaction.returnId]) {
         transaction.returnDescription = returnMap[transaction.returnId];
       }
@@ -102,7 +103,8 @@ exports.createTransaction = async (req, res) => {
       });
     }
 
-    const savedTransaction = await Transaction.createOnSecondary(transactionData);
+    const savedTransaction =
+      await Transaction.createOnSecondary(transactionData);
     res.status(201).json(savedTransaction);
   } catch (err) {
     console.error("Error creating transaction:", err);
@@ -183,7 +185,8 @@ exports.createBulkTransactions = async (req, res) => {
     }
 
     // Save the processed transactions to MongoDB
-    const savedTransactions = await Transaction.insertManyOnSecondary(newTransactions);
+    const savedTransactions =
+      await Transaction.insertManyOnSecondary(newTransactions);
 
     // After saving transactions, update return documents
     await Promise.all(
@@ -457,7 +460,12 @@ exports.deleteTransactions = async (req, res) => {
       Transaction.deleteMany({ _id: { $in: deletedIds } }),
       Transaction.secondary().deleteMany({ _id: { $in: deletedIds } }),
     ]);
-    const result = { deletedCount: deleteResults.reduce((sum, item) => sum + item.deletedCount, 0) };
+    const result = {
+      deletedCount: deleteResults.reduce(
+        (sum, item) => sum + item.deletedCount,
+        0,
+      ),
+    };
 
     // Deliberately no amounts or descriptions — this runs on a hosted log stream.
     console.log(
@@ -507,7 +515,9 @@ exports.updateTransactionsMany = async (req, res) => {
           }
 
           // Check if transaction exists in database
-          const existingTransaction = await Transaction.findOneAcross({ _id: transaction._id });
+          const existingTransaction = await Transaction.findOneAcross({
+            _id: transaction._id,
+          });
 
           if (!existingTransaction) {
             results.failed.push({
@@ -519,28 +529,34 @@ exports.updateTransactionsMany = async (req, res) => {
 
           // Update the transaction
           const update = {
-              userId: transaction.userId || process.env.MONGODB_USERID,
-              tellerTransactionId: transaction.tellerTransactionId,
-              year: transaction.year,
-              month: transaction.month,
-              day: transaction.day,
-              date: transaction.date,
-              description: transaction.description,
-              amount: transaction.amount,
-              category: transaction.category,
-              purchaseCategory: transaction.purchaseCategory,
-              paymentMethod: transaction.paymentMethod,
-              points: transaction.points,
-              transactionType: transaction.transactionType,
-              returnId: transaction.returnId,
-              returned: transaction.returned,
-              reviewed: transaction.reviewed,
-              needToBePaidback: transaction.needToBePaidback,
-              notes: transaction.notes,
-            };
-          const primaryExists = await Transaction.exists({ _id: transaction._id });
+            userId: transaction.userId || process.env.MONGODB_USERID,
+            tellerTransactionId: transaction.tellerTransactionId,
+            year: transaction.year,
+            month: transaction.month,
+            day: transaction.day,
+            date: transaction.date,
+            description: transaction.description,
+            amount: transaction.amount,
+            category: transaction.category,
+            purchaseCategory: transaction.purchaseCategory,
+            paymentMethod: transaction.paymentMethod,
+            points: transaction.points,
+            transactionType: transaction.transactionType,
+            returnId: transaction.returnId,
+            returned: transaction.returned,
+            reviewed: transaction.reviewed,
+            needToBePaidback: transaction.needToBePaidback,
+            notes: transaction.notes,
+          };
+          const primaryExists = await Transaction.exists({
+            _id: transaction._id,
+          });
           const model = primaryExists ? Transaction : Transaction.secondary();
-          const updatedTransaction = await model.findByIdAndUpdate(transaction._id, update, { new: true, runValidators: true });
+          const updatedTransaction = await model.findByIdAndUpdate(
+            transaction._id,
+            update,
+            { new: true, runValidators: true },
+          );
 
           results.successful.push(updatedTransaction);
         } catch (error) {
