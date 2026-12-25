@@ -1,10 +1,15 @@
-const express = require('express');
-const cors = require('cors');
-const mongoose = require('mongoose');
-const connectDB = require('./config/db');
-const { validateToken, requireAdvancedAccess, requireInternalSecret, requireIngestToken } = require('./middleware/authMiddleware');
-const { tellerRateLimit, createRateLimit } = require('./middleware/rateLimit');
-require('dotenv').config();
+const express = require("express");
+const cors = require("cors");
+const mongoose = require("mongoose");
+const connectDB = require("./config/db");
+const {
+  validateToken,
+  requireAdvancedAccess,
+  requireInternalSecret,
+  requireIngestToken,
+} = require("./middleware/authMiddleware");
+const { tellerRateLimit, createRateLimit } = require("./middleware/rateLimit");
+require("dotenv").config();
 
 const app = express();
 
@@ -19,25 +24,29 @@ const app = express();
  * Advertising it to browsers would invite it to be sent from one, which is exactly what the
  * header exists to prevent.
  */
-const configuredOrigins = (process.env.ALLOWED_ORIGINS || '')
-  .split(',')
+const configuredOrigins = (process.env.ALLOWED_ORIGINS || "")
+  .split(",")
   .map((o) => o.trim())
   .filter(Boolean);
 
-const productionOrigins = configuredOrigins.length > 0 ? configuredOrigins : [
-  'https://expense-frontend-eosin.vercel.app',
-  'https://expense-frontend-mins-projects-b691d852.vercel.app'
-];
+const productionOrigins =
+  configuredOrigins.length > 0
+    ? configuredOrigins
+    : [
+        "https://expense-frontend-eosin.vercel.app",
+        "https://expense-frontend-mins-projects-b691d852.vercel.app",
+      ];
 
 const developmentOrigins = [
   ...productionOrigins,
-  'http://localhost:3000',
-  'http://localhost:3001'
+  "http://localhost:3000",
+  "http://localhost:3001",
 ];
 
-const allowedOrigins = process.env.NODE_ENV === 'production'
-  ? productionOrigins
-  : developmentOrigins;
+const allowedOrigins =
+  process.env.NODE_ENV === "production"
+    ? productionOrigins
+    : developmentOrigins;
 
 const corsOptions = {
   origin(origin, callback) {
@@ -50,21 +59,21 @@ const corsOptions = {
     return callback(null, false);
   },
   credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: [
-    'Content-Type',
-    'Authorization',
-    'X-Requested-With',
-    'Accept'
+    "Content-Type",
+    "Authorization",
+    "X-Requested-With",
+    "Accept",
   ],
-  maxAge: 86400 // 24 hours
+  maxAge: 86400, // 24 hours
 };
 
 app.use(cors(corsOptions));
 
 // Bound the request body. Without this an unauthenticated caller can stream an arbitrarily
 // large payload and have it buffered before any auth middleware runs.
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: "1mb" }));
 
 // Begin connecting both clusters before routes handle requests. Vercel's Node function adapter
 // needs the Express listener to be registered synchronously during module initialization, so the
@@ -75,13 +84,16 @@ app.use(async (req, res, next) => {
     await databaseReady;
     next();
   } catch (err) {
-    console.error('[mongodb] Request rejected because database startup failed:', err.message);
-    res.status(503).json({ error: 'Database service is unavailable' });
+    console.error(
+      "[mongodb] Request rejected because database startup failed:",
+      err.message,
+    );
+    res.status(503).json({ error: "Database service is unavailable" });
   }
 });
 
 // Root route
-app.get('/', (req, res) => {
+app.get("/", (req, res) => {
   const primaryConnected = mongoose.connection.readyState === 1;
   let secondaryConnected = false;
   try {
@@ -90,9 +102,9 @@ app.get('/', (req, res) => {
     secondaryConnected = false;
   }
   const statusMarkup = (label, connected) => `
-    <section class="status ${connected ? 'connected' : 'disconnected'}">
-      <h2>${connected ? '✅' : '❌'} ${label}</h2>
-      <p>${connected ? 'Connected' : 'Not connected'}</p>
+    <section class="status ${connected ? "connected" : "disconnected"}">
+      <h2>${connected ? "✅" : "❌"} ${label}</h2>
+      <p>${connected ? "Connected" : "Not connected"}</p>
     </section>`;
   res.send(`
     <!DOCTYPE html>
@@ -130,11 +142,12 @@ app.get('/', (req, res) => {
       </head>
       <body>
         <h1>Expense Tracker API</h1>
-        ${statusMarkup('MONGODB_URI', primaryConnected)}
-        ${statusMarkup('MONGODB2_URI', secondaryConnected)}
+        ${statusMarkup("MONGODB_URI", primaryConnected)}
+        ${statusMarkup("MONGODB2_URI", secondaryConnected)}
         <div class="endpoints">
           <h3>Available Endpoints:</h3>
           <ul>
+            <li>testing update</li>
             <li>/api/transactions - Transaction management</li>
             <li>/api/teller - Teller integration</li>
             <li>/api/returns - Returns management</li>
@@ -148,13 +161,18 @@ app.get('/', (req, res) => {
 
 // Authentication routes. NOT public: every route inside applies requireInternalSecret, so
 // only our own Next.js server can mint or verify session tokens.
-app.use('/api/users', require('./routes/users'));
+app.use("/api/users", require("./routes/users"));
 
 // Protected routes - require token validation
 // The browser reaches these through the Next.js proxy, which supplies the internal secret.
 // Requiring it here means a session token lifted from a browser cannot be replayed against
 // the API directly — there is no longer any credential in client-side JavaScript at all.
-app.use('/api/transactions', requireInternalSecret, validateToken, require('./routes/transactions'));
+app.use(
+  "/api/transactions",
+  requireInternalSecret,
+  validateToken,
+  require("./routes/transactions"),
+);
 
 // Teller is the most sensitive surface in the app: it reaches live bank data.
 // It requires BOTH controls, and they are independent:
@@ -168,23 +186,38 @@ app.use('/api/transactions', requireInternalSecret, validateToken, require('./ro
 //                             advanced users, but that is a UI control and does not protect
 //                             the endpoint.
 app.use(
-  '/api/teller',
+  "/api/teller",
   requireInternalSecret,
   validateToken,
   requireAdvancedAccess,
   tellerRateLimit,
-  require('./routes/teller')
+  require("./routes/teller"),
 );
 
-app.use('/api/returns', requireInternalSecret, validateToken, require('./routes/returns'));
+app.use(
+  "/api/returns",
+  requireInternalSecret,
+  validateToken,
+  require("./routes/returns"),
+);
 
 // Monthly allowances and the spending summary built from them. Same two controls as the rest of
 // the data surface: only our own Next.js server can reach it, and it must present a valid session.
-app.use('/api/budgets', requireInternalSecret, validateToken, require('./routes/budgets'));
+app.use(
+  "/api/budgets",
+  requireInternalSecret,
+  validateToken,
+  require("./routes/budgets"),
+);
 
 // Trip expense splitter. Same two controls as the rest of the data surface: only our own
 // Next.js server can reach it, and it must still present a valid session.
-app.use('/api/trips', requireInternalSecret, validateToken, require('./routes/trips'));
+app.use(
+  "/api/trips",
+  requireInternalSecret,
+  validateToken,
+  require("./routes/trips"),
+);
 
 // Transactions submitted from outside the web UI (an iOS Shortcut, today).
 //
@@ -193,15 +226,25 @@ app.use('/api/trips', requireInternalSecret, validateToken, require('./routes/tr
 // validateToken: a phone has no session, and issuing it one would mean handing it a
 // full-access token that expires weekly. A narrow create-only credential is the smaller risk.
 app.use(
-  '/api/ingest',
+  "/api/ingest",
   requireInternalSecret,
   requireIngestToken,
-  createRateLimit({ name: 'ingest', windowMs: 60 * 60 * 1000, max: Number(process.env.INGEST_RATE_LIMIT_MAX) || 120 }),
-  require('./routes/ingest')
+  createRateLimit({
+    name: "ingest",
+    windowMs: 60 * 60 * 1000,
+    max: Number(process.env.INGEST_RATE_LIMIT_MAX) || 120,
+  }),
+  require("./routes/ingest"),
 );
 
 // Advanced user routes - require token validation and advanced access
-app.use('/api/pending-transactions', requireInternalSecret, validateToken, requireAdvancedAccess, require('./routes/pendingTransactions'));
+app.use(
+  "/api/pending-transactions",
+  requireInternalSecret,
+  validateToken,
+  requireAdvancedAccess,
+  require("./routes/pendingTransactions"),
+);
 
 const PORT = process.env.PORT || 5000;
 // Vercel's @vercel/node builder invokes the exported Express app as a function. Local `npm
