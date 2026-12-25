@@ -164,33 +164,30 @@ connectDB.registerTransactionModel((connection) => {
     || connection.model('Transaction', transactionSchema);
 });
 
-Transaction.onSecondary = (callback) => {
-  if (!secondaryTransactionModel) return callback(Transaction);
-  return callback(secondaryTransactionModel);
+Transaction.secondary = () => {
+  if (!secondaryTransactionModel || secondaryTransactionModel.db.readyState !== 1) {
+    throw new Error('Transaction MongoDB cluster is not connected; verify MONGODB2_URI');
+  }
+  return secondaryTransactionModel;
 };
-Transaction.secondary = () => secondaryTransactionModel || Transaction;
 Transaction.findAcross = async (filter = {}, projection, options = {}) => {
   const [primary, secondary] = await Promise.all([
     Transaction.find(filter, projection, options).lean(),
-    secondaryTransactionModel
-      ? secondaryTransactionModel.find(filter, projection, options).lean()
-      : Promise.resolve([]),
+    Transaction.secondary().find(filter, projection, options).lean(),
   ]);
   return [...primary, ...secondary];
 };
 Transaction.findOneAcross = async (filter = {}) => {
   const primary = await Transaction.findOne(filter).lean();
-  if (primary || !secondaryTransactionModel) return primary;
-  return secondaryTransactionModel.findOne(filter).lean();
+  if (primary) return primary;
+  return Transaction.secondary().findOne(filter).lean();
 };
 Transaction.existsAcross = async (filter = {}) => Boolean(await Transaction.findOneAcross(filter));
 Transaction.createOnSecondary = async (document) => {
-  const Model = secondaryTransactionModel || Transaction;
-  return Model.create(document);
+  return Transaction.secondary().create(document);
 };
 Transaction.insertManyOnSecondary = async (documents, options) => {
-  const Model = secondaryTransactionModel || Transaction;
-  return Model.insertMany(documents, options);
+  return Transaction.secondary().insertMany(documents, options);
 };
 Transaction.findByIdsAcross = async (ids) => Transaction.findAcross({ _id: { $in: ids } });
 
