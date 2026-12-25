@@ -147,7 +147,7 @@ app.get("/", (req, res) => {
         <div class="endpoints">
           <h3>Available Endpoints:</h3>
           <ul>
-            <li>testing update</li>
+            <li>testing update2</li>
             <li>/api/transactions - Transaction management</li>
             <li>/api/teller - Teller integration</li>
             <li>/api/returns - Returns management</li>
