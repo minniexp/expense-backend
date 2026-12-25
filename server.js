@@ -189,4 +189,10 @@ app.use(
 app.use('/api/pending-transactions', requireInternalSecret, validateToken, requireAdvancedAccess, require('./routes/pendingTransactions'));
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+// Vercel's @vercel/node builder invokes the exported Express app as a function. Local `npm
+// start` still runs a normal HTTP listener for development.
+module.exports = app;
+
+if (require.main === module) {
+  app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+}
