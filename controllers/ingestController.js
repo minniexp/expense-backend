@@ -36,11 +36,11 @@ const { returnIdForMonth } = require('../services/returnLookup');
  * a pattern, which is a worse problem than fetching a handful of rows.
  */
 async function findDuplicate(record) {
-  const candidates = await Transaction.find({
+  const candidates = await Transaction.findAcross({
     date: record.date,
     amount: record.amount,
     transactionType: record.transactionType,
-  }).lean();
+  });
 
   return candidates.find((existing) => isSameTransaction(record, existing)) || null;
 }
@@ -49,7 +49,7 @@ async function resolveOrdinal(candidate, allowDuplicate) {
   if (!allowDuplicate) return 0;
   for (let ordinal = 0; ordinal < 50; ordinal++) {
     const id = deriveTransactionId(candidate, ordinal);
-    const exists = await Transaction.exists({ tellerTransactionId: id });
+    const exists = await Transaction.existsAcross({ tellerTransactionId: id });
     if (!exists) return ordinal;
   }
   throw new Error('Too many identical transactions on the same day');
@@ -167,7 +167,7 @@ exports.ingestTransactions = async (req, res) => {
       // category you picked — and either would silently mark an already-reviewed row unreviewed
       // again. $setOnInsert writes it once, when the row is created, and never touches it after.
       const { reviewed, ...mutable } = record;
-      const result = await Transaction.findOneAndUpdate(
+      const result = await Transaction.secondary().findOneAndUpdate(
         { tellerTransactionId: record.tellerTransactionId },
         { $set: mutable, $setOnInsert: { reviewed } },
         { upsert: true, new: true, setDefaultsOnInsert: true, rawResult: true }

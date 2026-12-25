@@ -280,7 +280,7 @@ exports.getTellerTransactions = async (req, res) => {
       )
         .toISOString()
         .slice(0, 10);
-      loggedTransactions = await Transaction.find(
+      loggedTransactions = await Transaction.findAcross(
         {
           $or: [
             { tellerTransactionId: { $in: fetchedIds } },
@@ -288,9 +288,9 @@ exports.getTellerTransactions = async (req, res) => {
           ],
         },
         projection,
-      ).lean();
+      );
     } else {
-      loggedTransactions = await Transaction.find({}, projection).lean();
+      loggedTransactions = await Transaction.findAcross({}, projection);
     }
 
     // --- what has been deliberately dismissed ---------------------------------------------

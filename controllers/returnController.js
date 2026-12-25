@@ -132,7 +132,7 @@ exports.deleteReturn = async (req, res) => {
 const getTransactionsByIds = async (transactionIds) => {
   try {
     // Instead of findById which uses _id, use find with tellerTransactionId
-    const transactions = await Transaction.find({
+    const transactions = await Transaction.findAcross({
       tellerTransactionId: { $in: transactionIds }
     });
     return transactions;
@@ -241,7 +241,7 @@ exports.migrateReturnTransactionIds = async (req, res) => {
           // If it looks like a MongoDB ObjectId (24 hex chars), try to find by _id
           if (mongoose.Types.ObjectId.isValid(id) && id.length === 24) {
             try {
-              transaction = await Transaction.findById(id);
+              transaction = await Transaction.findOneAcross({ _id: id });
               if (transaction) {
                 console.log(`Found transaction by MongoDB ID: ${id}`);
                 mongoIds.push(id);
@@ -259,7 +259,7 @@ exports.migrateReturnTransactionIds = async (req, res) => {
           
           // If not found by MongoDB ID, try to find by tellerTransactionId
           try {
-            transaction = await Transaction.findOne({ tellerTransactionId: id });
+            transaction = await Transaction.findOneAcross({ tellerTransactionId: id });
             if (transaction) {
               console.log(`Found transaction by teller ID: ${id}`);
               // Add MongoDB ID to mongoIds

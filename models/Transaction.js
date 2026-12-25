@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const connectDB = require('../config/db');
 
 const transactionSchema = new mongoose.Schema({
   // User and Identification
@@ -156,4 +157,41 @@ const transactionSchema = new mongoose.Schema({
   timestamps: true
 });
 
-module.exports = mongoose.model('Transaction', transactionSchema);  
+const Transaction = mongoose.model('Transaction', transactionSchema);
+let secondaryTransactionModel = null;
+connectDB.registerTransactionModel((connection) => {
+  secondaryTransactionModel = connection.models.Transaction
+    || connection.model('Transaction', transactionSchema);
+});
+
+Transaction.onSecondary = (callback) => {
+  if (!secondaryTransactionModel) return callback(Transaction);
+  return callback(secondaryTransactionModel);
+};
+Transaction.secondary = () => secondaryTransactionModel || Transaction;
+Transaction.findAcross = async (filter = {}, projection, options = {}) => {
+  const [primary, secondary] = await Promise.all([
+    Transaction.find(filter, projection, options).lean(),
+    secondaryTransactionModel
+      ? secondaryTransactionModel.find(filter, projection, options).lean()
+      : Promise.resolve([]),
+  ]);
+  return [...primary, ...secondary];
+};
+Transaction.findOneAcross = async (filter = {}) => {
+  const primary = await Transaction.findOne(filter).lean();
+  if (primary || !secondaryTransactionModel) return primary;
+  return secondaryTransactionModel.findOne(filter).lean();
+};
+Transaction.existsAcross = async (filter = {}) => Boolean(await Transaction.findOneAcross(filter));
+Transaction.createOnSecondary = async (document) => {
+  const Model = secondaryTransactionModel || Transaction;
+  return Model.create(document);
+};
+Transaction.insertManyOnSecondary = async (documents, options) => {
+  const Model = secondaryTransactionModel || Transaction;
+  return Model.insertMany(documents, options);
+};
+Transaction.findByIdsAcross = async (ids) => Transaction.findAcross({ _id: { $in: ids } });
+
+module.exports = Transaction;

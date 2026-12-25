@@ -64,9 +64,7 @@ exports.getSummary = async (req, res) => {
 
     const [doc, transactions] = await Promise.all([
       Budget.findOne({ userId: ownerId(req) }).lean(),
-      Transaction.find({ year, month: { $lte: month }, transactionType: 'expense' })
-        .select('year month amount transactionType category')
-        .lean(),
+      Transaction.findAcross({ year, month: { $lte: month }, transactionType: 'expense' }, 'year month amount transactionType category'),
     ]);
 
     const monthly = doc && doc.monthly ? Object.fromEntries(Object.entries(doc.monthly)) : {};
