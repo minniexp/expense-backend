@@ -165,6 +165,13 @@ connectDB.registerTransactionModel((connection) => {
 });
 
 Transaction.secondary = () => {
+  // Resolve lazily as well as through the registration callback. This covers modules that were
+  // loaded before connectDB completed and guarantees the model belongs to the live second pool.
+  if (!secondaryTransactionModel) {
+    const connection = connectDB.getTransactionsConnection();
+    secondaryTransactionModel = connection.models.Transaction
+      || connection.model('Transaction', transactionSchema);
+  }
   if (!secondaryTransactionModel || secondaryTransactionModel.db.readyState !== 1) {
     throw new Error('Transaction MongoDB cluster is not connected; verify MONGODB2_URI');
   }

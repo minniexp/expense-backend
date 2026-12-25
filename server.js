@@ -65,8 +65,9 @@ app.use(cors(corsOptions));
 // large payload and have it buffered before any auth middleware runs.
 app.use(express.json({ limit: '1mb' }));
 
-// Connect Database
-connectDB();
+// Start listening only after both MongoDB clusters and transaction models are ready. Otherwise
+// an early request can reach a transaction controller before the second model is registered.
+const databaseReady = connectDB();
 
 // Root route
 app.get('/', (req, res) => {
@@ -178,4 +179,9 @@ app.use(
 app.use('/api/pending-transactions', requireInternalSecret, validateToken, requireAdvancedAccess, require('./routes/pendingTransactions'));
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+databaseReady
+  .then(() => app.listen(PORT, () => console.log(`Server running on port ${PORT}`)))
+  .catch((err) => {
+    console.error('[mongodb] Startup aborted because database connections failed:', err.message);
+    process.exit(1);
+  });
