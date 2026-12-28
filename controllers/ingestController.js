@@ -108,11 +108,9 @@ exports.ingestTransactions = async (req, res) => {
       });
     }
     if (items.length > MAX_BATCH) {
-      return res
-        .status(400)
-        .json({
-          message: `Too many transactions (${items.length}; max ${MAX_BATCH}).`,
-        });
+      return res.status(400).json({
+        message: `Too many transactions (${items.length}; max ${MAX_BATCH}).`,
+      });
     }
 
     // Whose ledger these rows belong to. Fixed to MINID rather than read from the payload: the
@@ -166,6 +164,9 @@ exports.ingestTransactions = async (req, res) => {
 
         records = [record];
         if (isHyeonGasZelle(record.description)) {
+          record.category = "fuel";
+          record.purchaseCategory = ["fuel"];
+
           records.push(
             buildManualTransaction(
               {
