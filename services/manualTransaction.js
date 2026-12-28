@@ -1,10 +1,10 @@
-const crypto = require('crypto');
+const crypto = require("crypto");
 const {
   parseIsoDate,
   determineCategory,
   determinePurchaseCategory,
   calculatePoints,
-} = require('./transactionSync');
+} = require("./transactionSync");
 
 /**
  * Turn a terse manually-submitted payload into a full ledger row.
@@ -37,8 +37,16 @@ const DESCRIPTION_RULES = [
   // "payment" is optional so one rule covers both wordings this ledger sees: the bank feed's
   // "Zelle payment from HYEON M YANG", and the shorter "Zelle from SHARON LEE / Mr. Kimchi" that an
   // alert-driven Shortcut composes from the sender's name and the memo.
-  { match: /zelle\s+(?:payment\s+)?from/i, transactionType: 'income', paymentMethod: 'Chase College' },
-  { match: /zelle\s+(?:payment\s+)?to/i, transactionType: 'expense', paymentMethod: 'Chase College' },
+  {
+    match: /zelle\s+(?:payment\s+)?from/i,
+    transactionType: "income",
+    paymentMethod: "Chase College",
+  },
+  {
+    match: /zelle\s+(?:payment\s+)?to/i,
+    transactionType: "expense",
+    paymentMethod: "Chase College",
+  },
 
   // Payroll, filed against the checking account the deposit actually lands in.
   //
@@ -48,9 +56,9 @@ const DESCRIPTION_RULES = [
   // College, but the rule should not quietly depend on a rewards table it has no stake in.
   {
     match: /direct\s+deposit\s*[-–—]?\s*payroll/i,
-    transactionType: 'income',
-    paymentMethod: 'Chase College',
-    category: 'payroll',
+    transactionType: "income",
+    paymentMethod: "Chase College",
+    category: "payroll",
     points: 0,
   },
 ];
@@ -65,8 +73,8 @@ const DESCRIPTION_RULES = [
  */
 const ZELLE = /\bzelle\b/i;
 
-const VALID_TYPES = ['income', 'expense'];
-const DEFAULT_PAYMENT_METHOD = 'Cash';
+const VALID_TYPES = ["income", "expense"];
+const DEFAULT_PAYMENT_METHOD = "Cash";
 
 /**
  * Where a transaction lands when nothing else has an opinion.
@@ -76,11 +84,18 @@ const DEFAULT_PAYMENT_METHOD = 'Cash';
  * Most spending is personal, so that is the honest default, and the `reviewed` flag is what marks
  * it as still needing a human rather than an empty field standing in for the same thing.
  */
-const DEFAULT_CATEGORY = 'personal';
+const DEFAULT_CATEGORY = "personal";
+
+// These two alert cards have explicit, stable ledger names. Keep them available even when a
+// deployment's CARD_LAST4_MAP is missing or stale; other cards still resolve from that map.
+const KNOWN_CARD_LAST4_MAP = Object.freeze({
+  8016: "Freedom Unlimited",
+  8375: "Freedom Flex",
+});
 
 /** First matching rule, or null. Never guesses. */
 function resolveDescriptionRule(description) {
-  if (typeof description !== 'string') return null;
+  if (typeof description !== "string") return null;
   return DESCRIPTION_RULES.find((r) => r.match.test(description)) || null;
 }
 
@@ -94,8 +109,9 @@ function resolveDescriptionRule(description) {
  * turn "8923" into an account this ledger recognises. Doing it here rather than in the sender keeps
  * one copy of the mapping: a phone does not have to be re-edited when a card is replaced.
  *
- * Environment rather than a constant in this file for two reasons — the digits stay out of a
- * repository that lives on GitHub, and adding a card becomes a config change rather than a deploy.
+ * Most mappings stay in the environment so adding or replacing a card is a config change rather
+ * than a deploy. The two stable Mom-card mappings requested for the alert flow are explicit
+ * exceptions in KNOWN_CARD_LAST4_MAP above.
  *
  * The resolved name must be one of the names the rest of the app already uses (PAYMENT_METHODS in
  * the frontend's utils/constants.js). That string equality is load-bearing three times over:
@@ -111,10 +127,10 @@ function resolveDescriptionRule(description) {
  */
 function parseCardLast4Map(raw) {
   const map = {};
-  if (typeof raw !== 'string') return map;
-  for (const entry of raw.split(',')) {
+  if (typeof raw !== "string") return map;
+  for (const entry of raw.split(",")) {
     // indexOf rather than split(':') so a card name containing a colon survives intact.
-    const separator = entry.indexOf(':');
+    const separator = entry.indexOf(":");
     if (separator === -1) continue;
     const last4 = entry.slice(0, separator).trim();
     const cardName = entry.slice(separator + 1).trim();
@@ -123,11 +139,22 @@ function parseCardLast4Map(raw) {
   return map;
 }
 
-/** The card those four digits belong to, or null. Never guesses. */
+/** Resolve a valid four-digit key from an injected map, or return null. */
 function resolveCardFromLast4(last4, map) {
-  const digits = String(last4 === undefined || last4 === null ? '' : last4).trim();
+  const digits = String(
+    last4 === undefined || last4 === null ? "" : last4,
+  ).trim();
   if (!/^\d{4}$/.test(digits)) return null;
   return (map && map[digits]) || null;
+}
+
+/** Known payment methods are authoritative; all other cards use CARD_LAST4_MAP. */
+function resolvePaymentMethodFromLast4(last4, map) {
+  const digits = String(
+    last4 === undefined || last4 === null ? "" : last4,
+  ).trim();
+  if (!/^\d{4}$/.test(digits)) return null;
+  return KNOWN_CARD_LAST4_MAP[digits] || resolveCardFromLast4(digits, map);
 }
 
 /**
@@ -136,8 +163,18 @@ function resolveCardFromLast4(last4, map) {
  * one thing this file is careful never to do. It also keeps the module honest about having no clock.
  */
 const MONTH_ABBREVIATIONS = {
-  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
-  jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+  jan: 1,
+  feb: 2,
+  mar: 3,
+  apr: 4,
+  may: 5,
+  jun: 6,
+  jul: 7,
+  aug: 8,
+  sep: 9,
+  oct: 10,
+  nov: 11,
+  dec: 12,
 };
 
 /**
@@ -157,27 +194,27 @@ const MONTH_ABBREVIATIONS = {
  * the existing parseIsoDate check reject 30 February, so there is one date validator, not two.
  */
 const ALERT_DATE = new RegExp(
-  '^\\s*([A-Za-z]{3,9})\\.?\\s+(\\d{1,2})\\s*,?\\s+(\\d{4})'      // Jul 29, 2026
-  + '(?:\\s+at\\s+(\\d{1,2}:\\d{2}\\s*[AP]M)(?:\\s+([A-Za-z]{2,4}))?)?'  // at 8:51 PM ET
-  + '\\s*$',
-  'i'
+  "^\\s*([A-Za-z]{3,9})\\.?\\s+(\\d{1,2})\\s*,?\\s+(\\d{4})" + // Jul 29, 2026
+    "(?:\\s+at\\s+(\\d{1,2}:\\d{2}\\s*[AP]M)(?:\\s+([A-Za-z]{2,4}))?)?" + // at 8:51 PM ET
+    "\\s*$",
+  "i",
 );
 
 function splitAlertDateText(value) {
-  if (typeof value !== 'string') return null;
+  if (typeof value !== "string") return null;
   const match = ALERT_DATE.exec(value);
   if (!match) return null;
 
   const month = MONTH_ABBREVIATIONS[match[1].slice(0, 3).toLowerCase()];
   if (!month) return null;
 
-  const pad = (n) => String(n).padStart(2, '0');
-  const clock = match[4] ? match[4].replace(/\s+/g, ' ').toUpperCase() : '';
-  const zone = match[5] ? ` ${match[5].toUpperCase()}` : '';
+  const pad = (n) => String(n).padStart(2, "0");
+  const clock = match[4] ? match[4].replace(/\s+/g, " ").toUpperCase() : "";
+  const zone = match[5] ? ` ${match[5].toUpperCase()}` : "";
 
   return {
     date: `${match[3]}-${pad(month)}-${pad(Number(match[2]))}`,
-    time: clock ? `${clock}${zone}` : '',
+    time: clock ? `${clock}${zone}` : "",
   };
 }
 
@@ -195,7 +232,8 @@ function parseAlertDate(value) {
  * is what makes stripping it safe: a real merchant called "MERCHANT SERVICES CO" is separated by a
  * single space and is left alone.
  */
-const CAPTURED_LABEL = /^\s*(?:Merchant|Description|Amount)(?:\s*\r?\n|[ \t]{2,})\s*/i;
+const CAPTURED_LABEL =
+  /^\s*(?:Merchant|Description|Amount)(?:\s*\r?\n|[ \t]{2,})\s*/i;
 
 /**
  * The description, with an accidentally-captured label removed.
@@ -206,15 +244,18 @@ const CAPTURED_LABEL = /^\s*(?:Merchant|Description|Amount)(?:\s*\r?\n|[ \t]{2,}
 const BARE_LABEL = /^(?:merchant|description|amount|date|account)$/i;
 
 function cleanDescription(value) {
-  if (typeof value !== 'string') return '';
-  const lines = value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const last = lines.length ? lines[lines.length - 1] : '';
-  const cleaned = last.replace(CAPTURED_LABEL, '').trim();
+  if (typeof value !== "string") return "";
+  const lines = value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const last = lines.length ? lines[lines.length - 1] : "";
+  const cleaned = last.replace(CAPTURED_LABEL, "").trim();
 
   // Nothing but a label means the sender's pattern matched the row and missed the value. Storing
   // a transaction described as "Merchant" would be a silent lie in the ledger, and with no bank
   // feed to contradict it, one nobody would ever catch. Blank it so the caller rejects it.
-  return BARE_LABEL.test(cleaned) ? '' : cleaned;
+  return BARE_LABEL.test(cleaned) ? "" : cleaned;
 }
 
 /**
@@ -227,19 +268,19 @@ function cleanDescription(value) {
  * `DateText` is absent here on purpose — it needs converting, not renaming, and is handled below.
  */
 const INPUT_ALIASES = {
-  Amount: 'amount',
-  Merchant: 'description',
+  Amount: "amount",
+  Merchant: "description",
   // A composed description rather than a raw merchant name — "Mom - JOONG BOO MARKET". Same field,
   // but a sender that has already built the string should not have to call it Merchant.
-  Description: 'description',
-  Last4: 'cardLast4',
-  Time: 'time',
-  Notes: 'notes',
-  Category: 'category',
-  PurchaseCats: 'purchaseCategory',
-  PurchaseCategory: 'purchaseCategory',
-  PaymentMethod: 'paymentMethod',
-  TransactionType: 'transactionType',
+  Description: "description",
+  Last4: "cardLast4",
+  Time: "time",
+  Notes: "notes",
+  Category: "category",
+  PurchaseCats: "purchaseCategory",
+  PurchaseCategory: "purchaseCategory",
+  PaymentMethod: "paymentMethod",
+  TransactionType: "transactionType",
 };
 
 /**
@@ -252,19 +293,20 @@ const INPUT_ALIASES = {
  *   missing date and reporting `undefined` back to the sender.
  */
 function normalizeIngestInput(input) {
-  const raw = input && typeof input === 'object' ? input : {};
+  const raw = input && typeof input === "object" ? input : {};
   const out = { ...raw };
 
   for (const [alias, canonical] of Object.entries(INPUT_ALIASES)) {
-    if (raw[alias] !== undefined && out[canonical] === undefined) out[canonical] = raw[alias];
+    if (raw[alias] !== undefined && out[canonical] === undefined)
+      out[canonical] = raw[alias];
   }
 
   if (raw.DateText !== undefined && raw.date === undefined) {
     const parts = splitAlertDateText(raw.DateText);
     if (parts === null) {
       throw new Error(
-        `Invalid DateText: ${JSON.stringify(raw.DateText)} — expected a date like `
-        + '"Jul 29, 2026" or "Jul 29, 2026 at 8:51 PM ET"'
+        `Invalid DateText: ${JSON.stringify(raw.DateText)} — expected a date like ` +
+          '"Jul 29, 2026" or "Jul 29, 2026 at 8:51 PM ET"',
       );
     }
     out.date = parts.date;
@@ -288,9 +330,11 @@ const MAX_TIME_LENGTH = 20;
  * `date` already carries the day authoritatively, so the time only has to be readable.
  */
 function parseTime(value) {
-  if (value === undefined || value === null) return '';
-  if (typeof value !== 'string') {
-    throw new Error(`Invalid time: ${JSON.stringify(value)} — expected a string`);
+  if (value === undefined || value === null) return "";
+  if (typeof value !== "string") {
+    throw new Error(
+      `Invalid time: ${JSON.stringify(value)} — expected a string`,
+    );
   }
   return value.trim().slice(0, MAX_TIME_LENGTH);
 }
@@ -303,12 +347,14 @@ function parseTime(value) {
  */
 function parseAmount(value) {
   let n;
-  if (typeof value === 'number') n = value;
-  else if (typeof value === 'string' && value.trim() !== '') n = Number(value.trim());
+  if (typeof value === "number") n = value;
+  else if (typeof value === "string" && value.trim() !== "")
+    n = Number(value.trim());
   else throw new Error(`Invalid amount: ${JSON.stringify(value)}`);
 
-  if (!Number.isFinite(n)) throw new Error(`Invalid amount: ${JSON.stringify(value)}`);
-  if (n === 0) throw new Error('Invalid amount: zero is not a transaction');
+  if (!Number.isFinite(n))
+    throw new Error(`Invalid amount: ${JSON.stringify(value)}`);
+  if (n === 0) throw new Error("Invalid amount: zero is not a transaction");
   return n;
 }
 
@@ -323,10 +369,11 @@ function parseAmount(value) {
  */
 function normalizeAmountSign(amount, paymentMethod, transactionType) {
   const magnitude = Math.abs(Number(amount));
-  const inflowIsPositive = paymentMethod === 'Chase College' || paymentMethod === 'Cash';
+  const inflowIsPositive =
+    paymentMethod === "Chase College" || paymentMethod === "Cash";
   const positive = inflowIsPositive
-    ? transactionType === 'income'
-    : transactionType === 'expense';
+    ? transactionType === "income"
+    : transactionType === "expense";
   return positive ? magnitude : -magnitude;
 }
 
@@ -349,7 +396,10 @@ function normalizeAmountSign(amount, paymentMethod, transactionType) {
  * the duplicate check so the two can never disagree about what "the same description" means.
  */
 function normalizeDescriptionKey(description) {
-  return String(description || '').trim().toUpperCase().replace(/\s+/g, ' ');
+  return String(description || "")
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, " ");
 }
 
 /**
@@ -361,20 +411,30 @@ function normalizeDescriptionKey(description) {
  */
 function isSameTransaction(a, b) {
   if (!a || !b) return false;
-  return String(a.date) === String(b.date)
-    && Number(a.amount) === Number(b.amount)
-    && String(a.transactionType) === String(b.transactionType)
-    && normalizeDescriptionKey(a.description) === normalizeDescriptionKey(b.description);
+  return (
+    String(a.date) === String(b.date) &&
+    Number(a.amount) === Number(b.amount) &&
+    String(a.transactionType) === String(b.transactionType) &&
+    normalizeDescriptionKey(a.description) ===
+      normalizeDescriptionKey(b.description)
+  );
 }
 
-function deriveTransactionId({ date, amount, description, paymentMethod }, ordinal = 0) {
+function deriveTransactionId(
+  { date, amount, description, paymentMethod },
+  ordinal = 0,
+) {
   const canonical = [
-    String(date || ''),
+    String(date || ""),
     Math.abs(Number(amount) || 0).toFixed(2),
     normalizeDescriptionKey(description),
-    String(paymentMethod || ''),
-  ].join('|');
-  const hash = crypto.createHash('sha256').update(canonical).digest('hex').slice(0, 20);
+    String(paymentMethod || ""),
+  ].join("|");
+  const hash = crypto
+    .createHash("sha256")
+    .update(canonical)
+    .digest("hex")
+    .slice(0, 20);
   return ordinal > 0 ? `manual_${hash}_${ordinal}` : `manual_${hash}`;
 }
 
@@ -394,7 +454,10 @@ function deriveTransactionId({ date, amount, description, paymentMethod }, ordin
  */
 function buildManualTransaction(input, options = {}) {
   const {
-    userId, returnIdForMonth = () => null, ordinal = 0, source = 'phone',
+    userId,
+    returnIdForMonth = () => null,
+    ordinal = 0,
+    source = "phone",
     cardLast4Map = parseCardLast4Map(process.env.CARD_LAST4_MAP),
     cardCategoryMap = parseCardLast4Map(process.env.CARD_CATEGORY_MAP),
   } = options;
@@ -406,23 +469,31 @@ function buildManualTransaction(input, options = {}) {
   if (!description) {
     // Say which of the two it was. "A description is required" is baffling when you can see one in
     // the payload you just sent.
-    const sent = typeof raw.description === 'string' ? raw.description.trim() : '';
-    throw new Error(sent
-      ? `A description is required — ${JSON.stringify(sent)} is only a field label, not a merchant`
-      : 'A description is required');
+    const sent =
+      typeof raw.description === "string" ? raw.description.trim() : "";
+    throw new Error(
+      sent
+        ? `A description is required — ${JSON.stringify(sent)} is only a field label, not a merchant`
+        : "A description is required",
+    );
   }
 
   const dateMs = parseIsoDate(raw.date);
   if (dateMs === null) {
-    throw new Error(`Invalid date: ${JSON.stringify(raw.date)} — expected YYYY-MM-DD`);
+    throw new Error(
+      `Invalid date: ${JSON.stringify(raw.date)} — expected YYYY-MM-DD`,
+    );
   }
-  const [year, month, day] = raw.date.split('-').map(Number);
+  const [year, month, day] = raw.date.split("-").map(Number);
 
   const submitted = parseAmount(raw.amount);
 
-  if (raw.transactionType !== undefined && !VALID_TYPES.includes(raw.transactionType)) {
+  if (
+    raw.transactionType !== undefined &&
+    !VALID_TYPES.includes(raw.transactionType)
+  ) {
     throw new Error(
-      `Invalid transactionType: ${JSON.stringify(raw.transactionType)} — expected income or expense`
+      `Invalid transactionType: ${JSON.stringify(raw.transactionType)} — expected income or expense`,
     );
   }
 
@@ -436,8 +507,13 @@ function buildManualTransaction(input, options = {}) {
   // Nothing that worked before changes. Card purchases match no rule, so the last-four still
   // decides; both Zelle rules already resolved to the same account the last-four would have.
   const rule = resolveDescriptionRule(description);
-  const sentLast4 = raw.cardLast4 !== undefined && raw.cardLast4 !== null && raw.cardLast4 !== '';
-  const fromLast4 = sentLast4 ? resolveCardFromLast4(raw.cardLast4, cardLast4Map) : null;
+  const sentLast4 =
+    raw.cardLast4 !== undefined &&
+    raw.cardLast4 !== null &&
+    raw.cardLast4 !== "";
+  const fromLast4 = sentLast4
+    ? resolvePaymentMethodFromLast4(raw.cardLast4, cardLast4Map)
+    : null;
 
   // What the card implies beyond which account it is.
   //
@@ -459,14 +535,22 @@ function buildManualTransaction(input, options = {}) {
   // there is no second source that would reveal the missing row later.
   // A rule that names the account answers the question the card would have, so an unmapped card is
   // only a problem when nothing else can supply one.
-  if (sentLast4 && !fromLast4 && !raw.paymentMethod && !(rule && rule.paymentMethod)) {
-    throw new Error(`Unknown card ...${raw.cardLast4} — add it to CARD_LAST4_MAP`);
+  if (
+    sentLast4 &&
+    !fromLast4 &&
+    !raw.paymentMethod &&
+    !(rule && rule.paymentMethod)
+  ) {
+    throw new Error(
+      `Unknown card ...${raw.cardLast4} — add it to CARD_LAST4_MAP`,
+    );
   }
 
-  const paymentMethod = raw.paymentMethod
-    || (rule && rule.paymentMethod)
-    || fromLast4
-    || DEFAULT_PAYMENT_METHOD;
+  const paymentMethod =
+    raw.paymentMethod ||
+    (rule && rule.paymentMethod) ||
+    fromLast4 ||
+    DEFAULT_PAYMENT_METHOD;
   // Last-resort fallback, and it deliberately does NOT reuse determineTransactionType().
   //
   // That function encodes how the BANK reports: on a checking account a positive figure is
@@ -483,49 +567,61 @@ function buildManualTransaction(input, options = {}) {
   // and the description is the only place that distinction can live.
   if (!raw.transactionType && !rule && ZELLE.test(description)) {
     throw new Error(
-      `Ambiguous Zelle description: ${JSON.stringify(description)} — write it as `
-      + '"Zelle from <name>" or "Zelle to <name>", or send transactionType'
+      `Ambiguous Zelle description: ${JSON.stringify(description)} — write it as ` +
+        '"Zelle from <name>" or "Zelle to <name>", or send transactionType',
     );
   }
 
-  const transactionType = raw.transactionType
-    || (rule && rule.transactionType)
-    || (submitted > 0 ? 'expense' : 'income');
+  const transactionType =
+    raw.transactionType ||
+    (rule && rule.transactionType) ||
+    (submitted > 0 ? "expense" : "income");
 
   const amount = normalizeAmountSign(submitted, paymentMethod, transactionType);
 
   // Same classifiers the Teller sync used, so manual rows categorise identically.
   const forClassifier = { description };
-  const purchaseCategory = raw.purchaseCategory !== undefined
-    ? raw.purchaseCategory
-    : determinePurchaseCategory(forClassifier);
+  const purchaseCategory =
+    raw.purchaseCategory !== undefined
+      ? raw.purchaseCategory
+      : determinePurchaseCategory(forClassifier);
   // An empty string counts as "not supplied", not as a deliberate blank: a Shortcut whose category
   // picker was dismissed sends "" rather than omitting the field, and both mean the same thing.
-  const supplied = typeof raw.category === 'string' ? raw.category.trim() : raw.category;
-  const category = (supplied === undefined || supplied === null || supplied === '')
-    ? ((rule && rule.category) || categoryFromCard || determineCategory(forClassifier) || DEFAULT_CATEGORY)
-    : supplied;
+  const supplied =
+    typeof raw.category === "string" ? raw.category.trim() : raw.category;
+  const category =
+    supplied === undefined || supplied === null || supplied === ""
+      ? (rule && rule.category) ||
+        categoryFromCard ||
+        determineCategory(forClassifier) ||
+        DEFAULT_CATEGORY
+      : supplied;
 
   // A rule may pin points to zero, which the fallback below cannot express — `|| calculatePoints()`
   // would read 0 as "unset" and recompute it.
-  const points = raw.points !== undefined
-    ? Number(raw.points)
-    : (rule && rule.points !== undefined
-      ? rule.points
-      : calculatePoints(paymentMethod, purchaseCategory, month));
+  const points =
+    raw.points !== undefined
+      ? Number(raw.points)
+      : rule && rule.points !== undefined
+        ? rule.points
+        : calculatePoints(paymentMethod, purchaseCategory, month);
 
-  const isParentsMonthly = category === 'parents-monthly';
+  const isParentsMonthly = category === "parents-monthly";
 
   // An explicit flag wins, so a sender that knows better can say so. `returnId` below stays tied to
   // the category regardless: a 'parents-monthly' row belongs to that month's return whether or not
   // this particular one is being claimed back, and severing the link would orphan it in the UI.
-  const needToBePaidback = typeof raw.needToBePaidback === 'boolean'
-    ? raw.needToBePaidback
-    : isParentsMonthly;
+  const needToBePaidback =
+    typeof raw.needToBePaidback === "boolean"
+      ? raw.needToBePaidback
+      : isParentsMonthly;
 
   return {
     userId,
-    tellerTransactionId: deriveTransactionId({ date: raw.date, amount, description, paymentMethod }, ordinal),
+    tellerTransactionId: deriveTransactionId(
+      { date: raw.date, amount, description, paymentMethod },
+      ordinal,
+    ),
     source,
     date: raw.date,
     time: parseTime(raw.time),
@@ -540,9 +636,9 @@ function buildManualTransaction(input, options = {}) {
     paymentMethod,
     // What the alert actually said, kept beside the resolved name so a mis-mapped card is
     // diagnosable after the fact rather than only visible as a wrong total. Four digits or nothing.
-    cardLast4: /^\d{4}$/.test(String(raw.cardLast4 || '').trim())
+    cardLast4: /^\d{4}$/.test(String(raw.cardLast4 || "").trim())
       ? String(raw.cardLast4).trim()
-      : '',
+      : "",
     points,
     returnId: isParentsMonthly ? returnIdForMonth(year, month) : null,
     returned: false,
@@ -550,7 +646,7 @@ function buildManualTransaction(input, options = {}) {
     // person. The caller decides how to persist it; ingestController writes it on insert only.
     reviewed: false,
     needToBePaidback,
-    notes: typeof raw.notes === 'string' ? raw.notes : '',
+    notes: typeof raw.notes === "string" ? raw.notes : "",
   };
 }
 
@@ -567,6 +663,7 @@ module.exports = {
   resolveDescriptionRule,
   parseCardLast4Map,
   resolveCardFromLast4,
+  resolvePaymentMethodFromLast4,
   parseTime,
   parseAmount,
   normalizeAmountSign,
