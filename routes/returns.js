@@ -5,6 +5,9 @@ const returnController = require('../controllers/returnController');
 // Create a new return
 router.post('/', returnController.createReturn);
 
+// Create or reuse the twelve monthly return documents for 2027.
+router.post('/create-monthly-2027', returnController.createMonthlyReturns2027);
+
 // Get all returns
 router.get('/', returnController.getAllReturns);
 
@@ -23,4 +26,4 @@ router.patch('/:id/confirmation', returnController.setReturnConfirmation);
 // Add this route to your existing returns routes
 router.post('/migrate-transaction-ids', returnController.migrateReturnTransactionIds);
 
-module.exports = router; 
+module.exports = router;

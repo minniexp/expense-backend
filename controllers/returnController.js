@@ -34,6 +34,69 @@ exports.createReturn = async (req, res) => {
   }
 };
 
+/**
+ * POST /api/returns/create-monthly-2027
+ *
+ * Create the twelve monthly return documents for 2027. Repeated calls reuse documents with the
+ * same first-of-month date and description rather than adding duplicates.
+ */
+exports.createMonthlyReturns2027 = async (req, res) => {
+  const lenderUserId = '67b5395665f7131970e30e4b'; // Min
+  const payeeUserId = '67b539aa65f7131970e30e51'; // Mom Account
+  const monthNames = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  const returns = [];
+  let created = 0;
+  let existing = 0;
+
+  try {
+    for (const [index, monthName] of monthNames.entries()) {
+      const date = `2027-${String(index + 1).padStart(2, '0')}-01`;
+      const description = `2027 ${monthName}`;
+      let returnDoc = await Return.findOne({ date, description });
+
+      if (returnDoc) {
+        // The endpoint may be rerun after an earlier version created the monthly rows. Ensure
+        // these owner links are present without resetting a document that someone has edited.
+        if (returnDoc.lenderUserId !== lenderUserId || returnDoc.payeeUserId !== payeeUserId) {
+          returnDoc.lenderUserId = lenderUserId;
+          returnDoc.payeeUserId = payeeUserId;
+          await returnDoc.save();
+        }
+        existing++;
+      } else {
+        returnDoc = await Return.create({
+          total: 0,
+          date,
+          description,
+          lenderUserId,
+          payeeUserId,
+          returnedTransactionIds: [],
+          returnedTellerTransactionIds: [],
+          paidBackConfirmationPayee: false,
+          paidBackConfirmationLender: false,
+        });
+        created++;
+      }
+
+      returns.push(returnDoc);
+    }
+
+    res.status(created > 0 ? 201 : 200).json({
+      message: `Created ${created} monthly return(s); ${existing} already existed.`,
+      year: 2027,
+      created,
+      existing,
+      returns,
+    });
+  } catch (err) {
+    console.error('Error creating monthly returns for 2027:', err);
+    res.status(500).json({ message: err.message });
+  }
+};
+
 // Get all return documents with user information
 exports.getAllReturns = async (req, res) => {
   try {
