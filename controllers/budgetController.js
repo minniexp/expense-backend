@@ -1,6 +1,6 @@
-const Budget = require('../models/Budget');
-const Transaction = require('../models/Transaction');
-const { summariseBudgets } = require('../services/budgetSummary');
+const Budget = require("../models/Budget");
+const Transaction = require("../models/Transaction");
+const { summariseBudgets } = require("../services/budgetSummary");
 
 /** Whose budget. The same person the ingest path writes for. */
 const ownerId = (req) => (req.user && req.user.userId) || process.env.MINID;
@@ -11,7 +11,7 @@ exports.getBudgets = async (req, res) => {
     const doc = await Budget.findOne({ userId: ownerId(req) }).lean();
     res.json({ monthly: (doc && doc.monthly) || {} });
   } catch (err) {
-    console.error('Error reading budgets:', err);
+    console.error("Error reading budgets:", err);
     res.status(500).json({ message: err.message });
   }
 };
@@ -25,8 +25,10 @@ exports.getBudgets = async (req, res) => {
 exports.putBudgets = async (req, res) => {
   try {
     const incoming = (req.body && req.body.monthly) || {};
-    if (typeof incoming !== 'object' || Array.isArray(incoming)) {
-      return res.status(400).json({ message: 'Send { monthly: { category: amount } }' });
+    if (typeof incoming !== "object" || Array.isArray(incoming)) {
+      return res
+        .status(400)
+        .json({ message: "Send { monthly: { category: amount } }" });
     }
 
     const monthly = {};
@@ -40,12 +42,12 @@ exports.putBudgets = async (req, res) => {
     const doc = await Budget.findOneAndUpdate(
       { userId: ownerId(req) },
       { $set: { monthly } },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, new: true, setDefaultsOnInsert: true },
     ).lean();
 
     res.json({ monthly: doc.monthly || {} });
   } catch (err) {
-    console.error('Error saving budgets:', err);
+    console.error("Error saving budgets:", err);
     res.status(500).json({ message: err.message });
   }
 };
@@ -64,13 +66,17 @@ exports.getSummary = async (req, res) => {
 
     const [doc, transactions] = await Promise.all([
       Budget.findOne({ userId: ownerId(req) }).lean(),
-      Transaction.findAcross({ year, month: { $lte: month }, transactionType: 'expense' }, 'year month amount transactionType category'),
+      Transaction.findAcross(
+        { year, month: { $lte: month }, transactionType: "expense" },
+        "year month amount transactionType category",
+      ),
     ]);
 
-    const monthly = doc && doc.monthly ? Object.fromEntries(Object.entries(doc.monthly)) : {};
+    const monthly =
+      doc && doc.monthly ? Object.fromEntries(Object.entries(doc.monthly)) : {};
     res.json(summariseBudgets({ transactions, budgets: monthly, year, month }));
   } catch (err) {
-    console.error('Error building budget summary:', err);
+    console.error("Error building budget summary:", err);
     res.status(500).json({ message: err.message });
   }
 };
